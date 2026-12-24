@@ -20,6 +20,51 @@ ZERO = 1.0e-6  # zero-ish
 NL = '\n'
 NL2 = '\n\n'
 
+def _read_hypercube_history(instance, id=None):
+  """read parameter history for hypercube plotters, preserving ensemble ids
+
+Args:
+  instance (str or object): history filename, monitor, or solver instance
+  id (int or None): solver id (for ensemble logs) or population index to select
+
+Returns:
+  tuple ``(params, cost)`` in support format
+  """
+  from mystic.munge import read_history, _reduce_ids
+  steps, params, cost = read_history(instance, iter=True)
+  ids = _reduce_ids(steps)
+  has_ids = bool(ids) and ids.count(None) < len(ids)
+  if has_ids:
+    unique_ids = []
+    for run_id in ids:
+      if run_id not in unique_ids:
+        unique_ids.append(run_id)
+    if id is not None:
+      target_id = unique_ids[id] if id < 0 else id
+      if target_id in unique_ids:
+        indices = [i for i, run_id in enumerate(ids) if run_id == target_id]
+        params = [[p[i] for i in indices] for p in params]
+        cost = [cost[i] for i in indices]
+      elif len(unique_ids) == 1 and params and params[0] and len(params[0][0]) > 1:
+        params = [[(p[id],) for p in param] for param in params]
+      else:
+        raise IndexError("id {0} not found in history".format(id))
+    elif len(unique_ids) > 1:
+      from collections import defaultdict
+      by_iter = defaultdict(list)
+      for idx, step in enumerate(steps):
+        it = step[0] if isinstance(step, tuple) else idx
+        by_iter[it].append(idx)
+      iters = sorted(by_iter)
+      params = [
+        [tuple(val for idx in by_iter[it] for val in p[idx]) for it in iters]
+        for p in params
+      ]
+  elif id is not None:
+    params = [[(p[id],) for p in param] for param in params]
+  return params, cost
+
+
 def best_dimensions(n):
   """get the 'best' dimensions ``(i x j)`` for arranging plots
 
@@ -718,8 +763,11 @@ Notes:
     # get the name of the parameter log file
     if instance is None:
         instance = parsed_args[0]
-    from mystic.munge import read_history
-    params, _cost = read_history(instance, iter=False)
+    try: # select which 'id' to plot results for
+        id = int(parsed_opts.id)
+    except:
+        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
+    params, _cost = _read_hypercube_history(instance, id=id)
     # would be nice to use meta = ['wx','wx2','x','x2','wy',...]
     # exec "from {file} import meta".format(file=file)
 
@@ -762,11 +810,6 @@ Notes:
     except:
         flatten = False
 
-    try: # select which 'id' to plot results for
-        id = int(parsed_opts.id)
-    except:
-        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
-
     try: # scale the color in plotting the weights
         scale = float(parsed_opts.scale)
     except:
@@ -789,13 +832,6 @@ Notes:
         if select[i] == '-1': select[i] = 'len(x)-1:len(x)'
         elif not select[i].count(':'):
             select[i] += ':' + str(int(select[i])+1)
-
-    # take only the selected 'id'
-    if id != None:
-        param = []
-        for j in range(len(params)):
-            param.append([p[id] for p in params[j]])
-        params = param[:]
 
     # at this point, we should have:
     #bounds = [(60,105),(0,30),(2.1,2.8)] or [(None,None)]*3
@@ -1053,8 +1089,11 @@ Warning:
     # get the name of the parameter log file
     if instance is None:
         instance = parsed_args[0]
-    from mystic.munge import read_history
-    params, _cost = read_history(instance, iter=False)
+    try: # select which 'id' to plot results for
+        id = int(parsed_opts.id)
+    except:
+        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
+    params, _cost = _read_hypercube_history(instance, id=id)
     # would be nice to use meta = ['wx','wx2','x','x2','wy',...]
     # exec "from {file} import meta".format(file=file)
 
@@ -1099,11 +1138,6 @@ Warning:
     except:
         flatten = False
 
-    try: # select which 'id' to plot results for
-        id = int(parsed_opts.id)
-    except:
-        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
-
     try: # scale the color in plotting the weights
         scale = float(parsed_opts.scale)
     except:
@@ -1133,13 +1167,6 @@ Warning:
        #if select[i] == '-1': select[i] = 'len(x)-1:len(x)'
        #elif not select[i].count(':'):
        #    select[i] += ':' + str(int(select[i])+1)
-
-    # take only the selected 'id'
-    if id != None:
-        param = []
-        for j in range(len(params)):
-            param.append([p[id] for p in params[j]])
-        params = param[:]
 
     # at this point, we should have:
     #bounds = [(60,105),(0,30),(2.1,2.8)] or [(None,None),(None,None),(None,None)]
@@ -1439,8 +1466,11 @@ Notes:
     # get the name of the parameter log file
     if instance is None:
         instance = parsed_args[0]
-    from mystic.munge import read_history
-    params, _cost = read_history(instance, iter=False)
+    try: # select which 'id' to plot results for
+        id = int(parsed_opts.id)
+    except:
+        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
+    params, _cost = _read_hypercube_history(instance, id=id)
     # would be nice to use meta = ['wx','wx2','x','x2','wy',...]
     # exec "from {file} import meta".format(file=file)
 
@@ -1522,11 +1552,6 @@ Notes:
     except:
         flatten = False
 
-    try: # select which 'id' to plot results for
-        id = int(parsed_opts.id)
-    except:
-        id = None # i.e. 'all' **or** use id=0, which should be 'best' energy ?
-
     try: # scale the color in plotting the weights
         scale = float(parsed_opts.scale)
     except:
@@ -1571,13 +1596,6 @@ Notes:
         if select[i] == '-1': select[i] = 'len(x)-1:len(x)'
         elif not select[i].count(':'):
             select[i] += ':' + str(int(select[i])+1)
-
-    # take only the selected 'id'
-    if id != None:
-        param = []
-        for j in range(len(params)):
-            param.append([p[id] for p in params[j]])
-        params = param[:]
 
     # at this point, we should have:
     #bounds = [(60,105),(0,30),(2.1,2.8)] or [(None,None)]*3
